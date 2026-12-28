@@ -745,6 +745,10 @@ the release notes and **Install and restart**. The download is verified against 
 into the app (Tauri's updater, cryptographically signed, not just HTTPS), installed, and the app
 restarts. Background checks stay silent unless they find an update.
 
+On the first start of a new version the desktop app also asks Windows to reload its icons, so
+shortcuts don't keep showing an old one. A pinned taskbar icon that stays old can be unpinned and
+pinned again.
+
 **Terminal UI:** press `u` in the menu to check. When an update exists, the status bar shows
 `update available: vX.Y.Z   u: install and restart`. Press `u` to download and verify it (signed with
 a separate Ed25519 key via [zipsign](https://github.com/Kijewski/zipsign), so an unsigned download is

@@ -11,6 +11,10 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            icon_refresh::after_update(app.handle());
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             greet,
             nrpt::get_nrpt_rules,
@@ -128,6 +132,93 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+// Windows caches the icons it draws for shortcuts and the taskbar, so an
+// update that ships a new icon can keep showing the old one. On the first
+// start of each new version, ask Explorer to reload them. Done in the app
+// rather than in an installer script so it covers both the .msi and the
+// NSIS installer.
+mod icon_refresh {
+    use std::path::Path;
+
+    const MARKER: &str = "last-run-version";
+
+    // Records `version` and says whether it differs from the last start.
+    fn note_version(dir: &Path, version: &str) -> bool {
+        let marker = dir.join(MARKER);
+        if std::fs::read_to_string(&marker).is_ok_and(|v| v.trim() == version) {
+            return false;
+        }
+        let _ = std::fs::create_dir_all(dir);
+        // If it can't be written the refresh just runs again next time.
+        let _ = std::fs::write(marker, version);
+        true
+    }
+
+    pub fn after_update(app: &tauri::AppHandle) {
+        use tauri::Manager;
+        // A development build isn't what the shortcuts point at.
+        if cfg!(debug_assertions) {
+            return;
+        }
+        let Ok(dir) = app.path().app_data_dir() else { return };
+        if note_version(&dir, &app.package_info().version.to_string()) {
+            std::thread::spawn(refresh_shell_icons);
+        }
+    }
+
+    #[cfg(windows)]
+    fn refresh_shell_icons() {
+        use std::ffi::c_void;
+        use std::os::windows::ffi::OsStrExt;
+        use std::os::windows::process::CommandExt;
+
+        #[link(name = "shell32")]
+        extern "system" {
+            fn SHChangeNotify(event: i32, flags: u32, item1: *const c_void, item2: *const c_void);
+        }
+        const SHCNE_UPDATEITEM: i32 = 0x0000_2000;
+        const SHCNE_ASSOCCHANGED: i32 = 0x0800_0000;
+        const SHCNF_IDLIST: u32 = 0x0000;
+        const SHCNF_PATHW: u32 = 0x0005;
+
+        if let Ok(exe) = std::env::current_exe() {
+            let wide: Vec<u16> = exe.as_os_str().encode_wide().chain(Some(0)).collect();
+            // SAFETY: `wide` is a NUL-terminated path that outlives the call.
+            unsafe { SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW, wide.as_ptr().cast(), std::ptr::null()) };
+        }
+        // SAFETY: this event takes no items.
+        unsafe { SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, std::ptr::null(), std::ptr::null()) };
+        // Rebuilds the on-screen icon cache; no administrator rights needed.
+        let _ = std::process::Command::new("ie4uinit.exe")
+            .arg("-show")
+            .creation_flags(crate::CREATE_NO_WINDOW)
+            .status();
+    }
+
+    #[cfg(not(windows))]
+    fn refresh_shell_icons() {}
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn refreshes_once_per_version() {
+            let dir = std::env::temp_dir().join(format!("zagzig-icon-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            assert!(note_version(&dir, "1.0.0"), "first start, or updating from before the marker");
+            assert!(!note_version(&dir, "1.0.0"));
+            assert!(note_version(&dir, "1.0.1"));
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+
+        #[test]
+        fn the_shell_refresh_runs() {
+            refresh_shell_icons();
+        }
+    }
 }
 
 // Avoids a flashing console window when spawning powershell.exe.
