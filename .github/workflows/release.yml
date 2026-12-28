@@ -47,18 +47,15 @@ jobs:
           releaseName: "zagzig-tools ${{ github.ref_name }}"
           # NOTE: this is a static, per-release description — update it
           # before tagging each release (it's plain text, not generated from
-          # commits/changelog). What's below describes v0.16.0 specifically.
+          # commits/changelog). What's below describes v0.16.1 specifically.
           releaseBody: |
-            ## What's new in v0.16.0
+            ## What's new in v0.16.1
 
-            - **Snapshots** (new page under System): save the network setup (adapters, routes,
-              NRPT rules, proxy, hosts file), then compare it later, or with the current setup, to
-              see exactly what changed.
-            - **Sync to WSL** (Hosts File page): copy the active Windows hosts entries into a WSL
-              distribution's `/etc/hosts`, and optionally keep them in sync at every start.
-            - **Fixed**: a failed hosts file change could leave the real file empty. Changes are
-              now written to a temporary file, checked, then swapped in, the original is put back
-              if anything fails, empty saves are refused, and each write is logged.
+            - **New app icon**: a Z drawn with three lines, on the desktop, Start menu, taskbar and
+              window.
+            - **Icon refresh after updates**: on the first start of a new version the app asks
+              Windows to reload its icons, so shortcuts don't keep showing the old one. If a pinned
+              taskbar icon still looks old, unpin it and pin it again.
 
             See the assets below to download this release.
 
